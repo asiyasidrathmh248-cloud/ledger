@@ -1,0 +1,1926 @@
+!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#079B70" />
+  <meta name="description" content="LedgerNote – Local-first Personal Task Manager & Expense Tracker" />
+  <title>LedgerNote – Tasks & Expenses</title>
+
+  <!-- Inline Web App Manifest (PWA) -->
+  <link rel="manifest" id="pwa-manifest" />
+
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            emerald: {
+              brand: '#079B70',
+              dark: '#057A58',
+              light: '#E6F5F0',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Smooth base transitions and custom scrollbar */
+    html, body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+
+    /* Hide scrollbars cleanly where appropriate */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Custom subtle animations */
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.2s ease-out forwards;
+    }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(16px) scale(0.96); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .animate-toast {
+      animation: toastIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Custom checkbox styling */
+    .task-checkbox {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 20px;
+      height: 20px;
+      min-width: 20px;
+      border-radius: 6px;
+      border: 2px solid #CBD5E1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      background: transparent;
+    }
+    .dark .task-checkbox {
+      border-color: #475569;
+    }
+    .task-checkbox:checked {
+      background-color: #079B70;
+      border-color: #079B70;
+    }
+    .task-checkbox:checked::after {
+      content: '';
+      width: 5px;
+      height: 9px;
+      border: solid white;
+      border-width: 0 2px 2px 0;
+      transform: rotate(45deg) translate(-1px, -1px);
+    }
+
+    /* Safe area bottom padding for mobile nav */
+    .safe-bottom {
+      padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+    }
+  </style>
+</head>
+<body class="bg-[#F8FAFC] text-[#1E293B] dark:bg-[#0F172A] dark:text-[#F1F5F9] min-h-screen transition-colors duration-200">
+
+  <!-- ============================
+       PIN LOCK OVERLAY (if enabled)
+       ============================ -->
+  <div id="pin-lock-overlay" class="fixed inset-0 z-50 bg-[#F8FAFC] dark:bg-[#0F172A] hidden flex-col items-center justify-center p-6">
+    <div class="w-full max-w-xs text-center">
+      <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-[#079B70]/10 text-[#079B70] flex items-center justify-center">
+        <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+      </div>
+      <h2 class="text-xl font-bold tracking-tight mb-1">LedgerNote Locked</h2>
+      <p class="text-sm text-[#64748B] dark:text-slate-400 mb-6" id="pin-lock-subtitle">Enter your 4-digit PIN to continue</p>
+
+      <!-- PIN Dots -->
+      <div class="flex justify-center gap-4 mb-6" id="pin-dots">
+        <div class="w-3.5 h-3.5 rounded-full border-2 border-[#079B70] transition-all"></div>
+        <div class="w-3.5 h-3.5 rounded-full border-2 border-[#079B70] transition-all"></div>
+        <div class="w-3.5 h-3.5 rounded-full border-2 border-[#079B70] transition-all"></div>
+        <div class="w-3.5 h-3.5 rounded-full border-2 border-[#079B70] transition-all"></div>
+      </div>
+
+      <p id="pin-error" class="text-xs text-rose-500 h-4 mb-4 font-medium"></p>
+
+      <!-- Numeric Keypad -->
+      <div class="grid grid-cols-3 gap-3 max-w-[260px] mx-auto">
+        <button data-pin-key="1" class="pin-key h-14 rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 text-xl font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition">1</button>
+        <button data-pin-key="2" class="pin-key h-14 rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 text-xl font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition">2</button>
+        <button data-pin-key="3" class="pin-key h-14 rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 text-xl font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition">3</button>
+        <button data-pin-key="4" class="pin-key h-14 rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 text-xl font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition">4</button>
+        <button data-pin-key="5" class="pin-key h-14 rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 text-xl font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition">5</button>
+        <button data-pin-key="6" class="pin-key h-14 rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 text-xl font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition">6</button>
+        <button data-pin-key="7" class="pin-key h-14 rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 text-xl font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition">7</button>
+        <button data-pin-key="8" class="pin-key h-14 rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 text-xl font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition">8</button>
+        <button data-pin-key="9" class="pin-key h-14 rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 text-xl font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition">9</button>
+        <button data-pin-key="clear" class="pin-key h-14 rounded-2xl text-sm font-medium text-[#64748B] hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition">Clear</button>
+        <button data-pin-key="0" class="pin-key h-14 rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 text-xl font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition">0</button>
+        <button data-pin-key="back" class="pin-key h-14 rounded-2xl flex items-center justify-center text-[#64748B] hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition" aria-label="Backspace">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M3 12l6.414 6.414a2 2 0 001.414.586H19a2 2 0 002-2V7a2 2 0 00-2-2h-8.172a2 2 0 00-1.414.586L3 12z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================
+       APP SHELL
+       ============================ -->
+  <div class="flex min-h-screen">
+
+    <!-- Desktop Sidebar Navigation (hidden on mobile) -->
+    <aside class="hidden md:flex md:flex-col md:w-60 lg:w-64 bg-white dark:bg-[#1E293B] border-r border-slate-200/80 dark:border-slate-700/80 fixed inset-y-0 left-0 z-30">
+      <div class="p-6 flex items-center gap-3 border-b border-slate-100 dark:border-slate-700/60">
+        <div class="w-9 h-9 rounded-xl bg-[#079B70] text-white flex items-center justify-center shadow-sm">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-bold text-base tracking-tight leading-none">LedgerNote</h1>
+          <span class="text-[11px] text-[#64748B] dark:text-slate-400">Local-first Workspace</span>
+        </div>
+      </div>
+
+      <nav class="flex-1 p-4 space-y-1.5" id="desktop-nav">
+        <button data-tab="tasks" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2m-6 9l2 2 4-4" />
+          </svg>
+          Tasks
+        </button>
+        <button data-tab="expenses" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+          </svg>
+          Expenses
+        </button>
+        <button data-tab="reports" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+          </svg>
+          Reports
+        </button>
+        <button data-tab="settings" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          Settings
+        </button>
+      </nav>
+
+      <div class="p-4 border-t border-slate-100 dark:border-slate-700/60">
+        <div class="flex items-center gap-2 text-xs text-[#64748B] dark:text-slate-400">
+          <span class="w-2 h-2 rounded-full bg-[#079B70]"></span>
+          <span>Local-only mode active</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 md:ml-60 lg:ml-64 pb-24 md:pb-10">
+      <div class="max-w-4xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7">
+
+        <!-- ========================
+             TAB 1: TASKS PAGE
+             ======================== -->
+        <section id="page-tasks" class="tab-page animate-fade-in">
+          <!-- Header -->
+          <div class="flex items-start justify-between gap-4 mb-5">
+            <div>
+              <h2 id="tasks-greeting" class="text-2xl sm:text-3xl font-bold tracking-tight">Good afternoon</h2>
+              <p id="tasks-date" class="text-sm text-[#64748B] dark:text-slate-400 mt-0.5"></p>
+            </div>
+            <div class="md:hidden w-9 h-9 rounded-xl bg-[#079B70] text-white flex items-center justify-center shrink-0">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2m-6 9l2 2 4-4" />
+              </svg>
+            </div>
+          </div>
+
+          <!-- Compact Stats Row -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 mb-5">
+            <div class="bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-3.5">
+              <p class="text-[11px] font-medium uppercase tracking-wider text-[#64748B] dark:text-slate-400">Pending</p>
+              <p id="stat-tasks-pending" class="text-2xl font-bold mt-0.5">0</p>
+            </div>
+            <div class="bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-3.5">
+              <p class="text-[11px] font-medium uppercase tracking-wider text-[#64748B] dark:text-slate-400">Completed</p>
+              <p id="stat-tasks-completed" class="text-2xl font-bold text-[#079B70] mt-0.5">0</p>
+            </div>
+            <button data-goto="expenses" class="text-left bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-3.5 hover:border-[#079B70]/50 transition">
+              <p class="text-[11px] font-medium uppercase tracking-wider text-[#64748B] dark:text-slate-400">Today Spent</p>
+              <p id="stat-tasks-today-exp" class="text-lg sm:text-xl font-bold mt-1 truncate">₹0</p>
+            </button>
+            <button data-goto="expenses" class="text-left bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-3.5 hover:border-[#079B70]/50 transition">
+              <p class="text-[11px] font-medium uppercase tracking-wider text-[#64748B] dark:text-slate-400">Month Spent</p>
+              <p id="stat-tasks-month-exp" class="text-lg sm:text-xl font-bold mt-1 truncate">₹0</p>
+            </button>
+          </div>
+
+          <!-- Quick Add Task Card -->
+          <div class="bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-3.5 sm:p-4 shadow-sm mb-5">
+            <form id="task-form" class="space-y-3">
+              <div class="flex gap-2">
+                <input
+                  id="task-input"
+                  type="text"
+                  placeholder="What do you need to do?"
+                  autocomplete="off"
+                  class="flex-1 bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#079B70]/30 focus:border-[#079B70] transition"
+                />
+                <button
+                  type="submit"
+                  class="bg-[#079B70] hover:bg-[#057A58] text-white px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold active:scale-[0.98] transition shrink-0"
+                >
+                  Add
+                </button>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <div class="flex items-center gap-1.5 bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5">
+                  <svg class="w-3.5 h-3.5 text-[#64748B]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                  </svg>
+                  <input id="task-due-input" type="date" class="bg-transparent text-xs focus:outline-none text-[#1E293B] dark:text-slate-200" aria-label="Due date" />
+                </div>
+                <select id="task-priority-input" class="bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none text-[#1E293B] dark:text-slate-200" aria-label="Priority">
+                  <option value="">No priority</option>
+                  <option value="low">Low priority</option>
+                  <option value="medium">Medium priority</option>
+                  <option value="high">High priority</option>
+                </select>
+              </div>
+            </form>
+          </div>
+
+          <!-- Search & Filter Bar -->
+          <div class="flex flex-col sm:flex-row gap-2.5 sm:items-center justify-between mb-4">
+            <div class="relative flex-1">
+              <svg class="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input
+                id="task-search"
+                type="search"
+                placeholder="Search tasks..."
+                class="w-full bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-xl pl-9 pr-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#079B70]/30 focus:border-[#079B70]"
+              />
+            </div>
+            <div class="flex items-center gap-1.5 bg-slate-100 dark:bg-[#1E293B] p-1 rounded-xl self-start sm:self-auto" id="task-filter-pills">
+              <button data-filter="all" class="task-filter-btn px-3 py-1.5 rounded-lg text-xs font-medium transition">All</button>
+              <button data-filter="pending" class="task-filter-btn px-3 py-1.5 rounded-lg text-xs font-medium transition">Pending</button>
+              <button data-filter="completed" class="task-filter-btn px-3 py-1.5 rounded-lg text-xs font-medium transition">Completed</button>
+            </div>
+          </div>
+
+          <!-- Active Tasks List -->
+          <div id="tasks-active-list" class="space-y-2.5 mb-5"></div>
+
+          <!-- Collapsible Completed Section -->
+          <div id="tasks-completed-section" class="hidden">
+            <div class="flex items-center justify-between mb-2.5">
+              <button id="toggle-completed-btn" class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#64748B] dark:text-slate-400 hover:text-[#1E293B] dark:hover:text-white transition">
+                <svg id="completed-chevron" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+                <span>Completed (<span id="completed-section-count">0</span>)</span>
+              </button>
+              <button id="clear-completed-btn" class="text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline">
+                Clear completed
+              </button>
+            </div>
+            <div id="tasks-completed-list" class="space-y-2"></div>
+          </div>
+
+          <!-- Empty State -->
+          <div id="tasks-empty-state" class="hidden text-center py-14 px-4 bg-white dark:bg-[#1E293B] border border-dashed border-slate-200 dark:border-slate-700 rounded-2xl">
+            <div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-[#079B70]/10 text-[#079B70] flex items-center justify-center">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2" />
+              </svg>
+            </div>
+            <h3 class="text-sm font-semibold mb-1">No tasks yet</h3>
+            <p class="text-xs text-[#64748B] dark:text-slate-400 max-w-xs mx-auto">Your workspace is clean and ready. Type a task above and press Enter to get started.</p>
+          </div>
+        </section>
+
+        <!-- ========================
+             TAB 2: EXPENSES PAGE
+             ======================== -->
+        <section id="page-expenses" class="tab-page hidden animate-fade-in">
+          <div class="flex items-center justify-between gap-3 mb-5">
+            <div>
+              <h2 class="text-2xl font-bold tracking-tight">Expenses</h2>
+              <p class="text-sm text-[#64748B] dark:text-slate-400 mt-0.5">Track spending & receipts locally</p>
+            </div>
+            <button id="toggle-expense-form-btn" class="bg-[#079B70] hover:bg-[#057A58] text-white px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-1.5 shadow-sm active:scale-[0.98] transition shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+              Add Expense
+            </button>
+          </div>
+
+          <!-- Expense Summary Dashboard -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3 mb-5">
+            <div class="bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-3.5">
+              <p class="text-[11px] font-medium uppercase tracking-wider text-[#64748B] dark:text-slate-400">Today</p>
+              <p id="exp-stat-today" class="text-lg font-bold mt-1 truncate">₹0</p>
+            </div>
+            <div class="bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-3.5">
+              <p class="text-[11px] font-medium uppercase tracking-wider text-[#64748B] dark:text-slate-400">This Week</p>
+              <p id="exp-stat-week" class="text-lg font-bold mt-1 truncate">₹0</p>
+            </div>
+            <div class="bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-3.5">
+              <p class="text-[11px] font-medium uppercase tracking-wider text-[#64748B] dark:text-slate-400">This Month</p>
+              <p id="exp-stat-month" class="text-lg font-bold text-[#079B70] mt-1 truncate">₹0</p>
+            </div>
+            <div class="bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-3.5">
+              <p class="text-[11px] font-medium uppercase tracking-wider text-[#64748B] dark:text-slate-400">Overall</p>
+              <p id="exp-stat-overall" class="text-lg font-bold mt-1 truncate">₹0</p>
+            </div>
+            <div class="col-span-2 sm:col-span-1 bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-3.5">
+              <p class="text-[11px] font-medium uppercase tracking-wider text-[#64748B] dark:text-slate-400">Transactions</p>
+              <p id="exp-stat-count" class="text-lg font-bold mt-1">0</p>
+            </div>
+          </div>
+
+          <!-- Collapsible Quick Add / Edit Expense Form -->
+          <div id="expense-form-card" class="hidden bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-4 sm:p-5 shadow-sm mb-5">
+            <div class="flex items-center justify-between mb-4">
+              <h3 id="expense-form-title" class="text-base font-semibold">Add New Expense</h3>
+              <button type="button" id="close-expense-form-btn" class="text-[#64748B] hover:text-[#1E293B] dark:hover:text-white p-1">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            <form id="expense-form" class="space-y-3.5">
+              <input type="hidden" id="exp-edit-id" value="" />
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label class="block text-xs font-medium text-[#64748B] dark:text-slate-400 mb-1" for="exp-amount">Amount (<span class="currency-symbol">₹</span>) *</label>
+                  <input id="exp-amount" type="number" step="0.01" min="0.01" required placeholder="0.00" class="w-full bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#079B70]/30 focus:border-[#079B70]" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-[#64748B] dark:text-slate-400 mb-1" for="exp-category">Category *</label>
+                  <select id="exp-category" required class="w-full bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#079B70]/30 focus:border-[#079B70]"></select>
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-[#64748B] dark:text-slate-400 mb-1" for="exp-description">Description *</label>
+                <input id="exp-description" type="text" required placeholder="What did you spend on?" class="w-full bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#079B70]/30 focus:border-[#079B70]" />
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label class="block text-xs font-medium text-[#64748B] dark:text-slate-400 mb-1" for="exp-date">Date *</label>
+                  <input id="exp-date" type="date" required class="w-full bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#079B70]/30 focus:border-[#079B70]" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-[#64748B] dark:text-slate-400 mb-1" for="exp-payment">Payment Method</label>
+                  <select id="exp-payment" class="w-full bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#079B70]/30 focus:border-[#079B70]">
+                    <option value="UPI">UPI</option>
+                    <option value="Cash">Cash</option>
+                    <option value="Card">Card</option>
+                    <option value="Bank Transfer">Bank Transfer</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-[#64748B] dark:text-slate-400 mb-1">Receipt Attachment (Optional)</label>
+                <div class="flex items-center gap-3">
+                  <label class="cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0F172A] text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                    <svg class="w-4 h-4 text-[#64748B]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                    </svg>
+                    Choose Image
+                    <input id="exp-receipt-input" type="file" accept="image/*" class="hidden" />
+                  </label>
+                  <div id="exp-receipt-preview-wrap" class="hidden items-center gap-2">
+                    <img id="exp-receipt-preview" src="" alt="Receipt preview" class="w-10 h-10 rounded-lg object-cover border border-slate-200 dark:border-slate-700" />
+                    <button type="button" id="exp-receipt-remove" class="text-xs text-rose-500 hover:underline">Remove</button>
+                  </div>
+                </div>
+              </div>
+              <div class="flex justify-end gap-2 pt-2">
+                <button type="button" id="cancel-expense-btn" class="px-4 py-2 rounded-xl text-sm font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition">Cancel</button>
+                <button type="submit" class="bg-[#079B70] hover:bg-[#057A58] text-white px-5 py-2 rounded-xl text-sm font-semibold transition">Save Expense</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Transaction Filters -->
+          <div class="bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-3.5 mb-4 space-y-2.5">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <input id="exp-search" type="search" placeholder="Search transactions..." class="bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#079B70]/30" />
+              <select id="exp-filter-category" class="bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#079B70]/30">
+                <option value="all">All categories</option>
+              </select>
+              <select id="exp-sort" class="bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#079B70]/30">
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+              </select>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span class="text-[#64748B] dark:text-slate-400">Date range:</span>
+              <input id="exp-filter-from" type="date" class="bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5" aria-label="From date" />
+              <span class="text-[#64748B]">to</span>
+              <input id="exp-filter-to" type="date" class="bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5" aria-label="To date" />
+              <button id="exp-clear-filters" class="ml-auto text-xs font-medium text-[#079B70] hover:underline">Reset filters</button>
+            </div>
+          </div>
+
+          <!-- Transaction List -->
+          <div id="expenses-list" class="space-y-2.5"></div>
+
+          <!-- Empty State -->
+          <div id="expenses-empty-state" class="hidden text-center py-14 px-4 bg-white dark:bg-[#1E293B] border border-dashed border-slate-200 dark:border-slate-700 rounded-2xl">
+            <div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-[#079B70]/10 text-[#079B70] flex items-center justify-center">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+              </svg>
+            </div>
+            <h3 class="text-sm font-semibold mb-1">No transactions recorded</h3>
+            <p class="text-xs text-[#64748B] dark:text-slate-400 max-w-xs mx-auto">Click "Add Expense" above to log your first transaction.</p>
+          </div>
+        </section>
+
+        <!-- ========================
+             TAB 3: REPORTS PAGE
+             ======================== -->
+        <section id="page-reports" class="tab-page hidden animate-fade-in">
+          <div class="mb-5">
+            <h2 class="text-2xl font-bold tracking-tight">Reports</h2>
+            <p class="text-sm text-[#64748B] dark:text-slate-400 mt-0.5">Insights built strictly from your saved transactions</p>
+          </div>
+
+          <!-- Date Range Picker Card -->
+          <div class="bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-4 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span class="font-medium text-[#64748B] dark:text-slate-400">Range:</span>
+              <input id="rep-from" type="date" class="bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5" />
+              <span class="text-[#64748B]">to</span>
+              <input id="rep-to" type="date" class="bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5" />
+              <button id="rep-reset-range" class="text-[#079B70] font-medium hover:underline ml-1">This Month</button>
+            </div>
+            <div class="flex items-center gap-5 border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-100 dark:border-slate-700">
+              <div>
+                <p class="text-[11px] uppercase tracking-wider text-[#64748B] dark:text-slate-400">Range Total</p>
+                <p id="rep-range-total" class="text-xl font-bold text-[#079B70]">₹0</p>
+              </div>
+              <div>
+                <p class="text-[11px] uppercase tracking-wider text-[#64748B] dark:text-slate-400">Count</p>
+                <p id="rep-range-count" class="text-xl font-bold">0</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Monthly Spending Summary -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
+            <div class="bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-4 sm:p-5">
+              <h3 class="text-sm font-semibold mb-1">Monthly Spending Summary</h3>
+              <p class="text-xs text-[#64748B] dark:text-slate-400 mb-4" id="rep-month-label"></p>
+              <div class="space-y-3">
+                <div class="flex items-center justify-between text-sm">
+                  <span class="text-[#64748B] dark:text-slate-400">Total spent this month</span>
+                  <span id="rep-month-total" class="font-bold">₹0</span>
+                </div>
+                <div class="flex items-center justify-between text-sm">
+                  <span class="text-[#64748B] dark:text-slate-400">Transactions this month</span>
+                  <span id="rep-month-count" class="font-semibold">0</span>
+                </div>
+                <div class="flex items-center justify-between text-sm">
+                  <span class="text-[#64748B] dark:text-slate-400">Average per transaction</span>
+                  <span id="rep-month-avg" class="font-semibold">₹0</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Category Breakdown -->
+            <div class="bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-4 sm:p-5">
+              <h3 class="text-sm font-semibold mb-3">Category Breakdown (Selected Range)</h3>
+              <div id="rep-category-breakdown" class="space-y-3 max-h-56 overflow-y-auto pr-1"></div>
+            </div>
+          </div>
+
+          <!-- Charts -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-5">
+            <div class="bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-4 sm:p-5">
+              <h3 class="text-sm font-semibold mb-3">Daily Spending (Last 14 Days)</h3>
+              <div id="rep-daily-chart" class="w-full h-48 flex items-end justify-center"></div>
+            </div>
+            <div class="bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-4 sm:p-5">
+              <h3 class="text-sm font-semibold mb-3">Monthly Spending (Last 6 Months)</h3>
+              <div id="rep-monthly-chart" class="w-full h-48 flex items-end justify-center"></div>
+            </div>
+          </div>
+
+          <!-- Exports & Backup Card -->
+          <div class="bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-4 sm:p-5">
+            <h3 class="text-sm font-semibold mb-1">Exports & Backup</h3>
+            <p class="text-xs text-[#64748B] dark:text-slate-400 mb-4">Download your expenses for spreadsheets or keep a full local backup.</p>
+            <div class="flex flex-wrap gap-2.5">
+              <button id="export-csv-btn" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0F172A] text-xs font-semibold hover:border-[#079B70] transition">Export CSV</button>
+              <button id="export-excel-btn" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0F172A] text-xs font-semibold hover:border-[#079B70] transition">Export Excel (.xls)</button>
+              <button id="rep-backup-json-btn" class="px-4 py-2 rounded-xl bg-[#079B70] hover:bg-[#057A58] text-white text-xs font-semibold transition">Full JSON Backup</button>
+              <label class="cursor-pointer px-4 py-2 rounded-xl border border-[#079B70] text-[#079B70] text-xs font-semibold hover:bg-[#079B70]/10 transition">
+                Restore JSON
+                <input id="rep-restore-json-input" type="file" accept="application/json" class="hidden" />
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================
+             TAB 4: SETTINGS PAGE
+             ======================== -->
+        <section id="page-settings" class="tab-page hidden animate-fade-in space-y-4">
+          <div class="mb-2">
+            <h2 class="text-2xl font-bold tracking-tight">Settings</h2>
+            <p class="text-sm text-[#64748B] dark:text-slate-400 mt-0.5">Preferences, categories & local data management</p>
+          </div>
+
+          <!-- Preferences -->
+          <div class="bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-4 sm:p-5 space-y-4">
+            <h3 class="text-sm font-semibold">Preferences</h3>
+
+            <!-- Currency -->
+            <div class="flex items-center justify-between gap-4">
+              <div>
+                <p class="text-sm font-medium">Currency</p>
+                <p class="text-xs text-[#64748B] dark:text-slate-400">Display format for all expenses</p>
+              </div>
+              <select id="set-currency" class="bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#079B70]/30">
+                <option value="INR">INR (₹)</option>
+                <option value="USD">USD ($)</option>
+                <option value="EUR">EUR (€)</option>
+                <option value="GBP">GBP (£)</option>
+              </select>
+            </div>
+
+            <!-- Theme -->
+            <div class="flex items-center justify-between gap-4 pt-3 border-t border-slate-100 dark:border-slate-700/60">
+              <div>
+                <p class="text-sm font-medium">Appearance</p>
+                <p class="text-xs text-[#64748B] dark:text-slate-400">Switch between Light and Dark mode</p>
+              </div>
+              <button id="set-theme-toggle" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0F172A] text-xs font-semibold flex items-center gap-2 hover:border-[#079B70] transition">
+                <span id="set-theme-label">Light Mode</span>
+              </button>
+            </div>
+
+            <!-- App Lock -->
+            <div class="flex items-center justify-between gap-4 pt-3 border-t border-slate-100 dark:border-slate-700/60">
+              <div>
+                <p class="text-sm font-medium">4-Digit PIN App Lock</p>
+                <p class="text-xs text-[#64748B] dark:text-slate-400" id="set-pin-status">Disabled</p>
+              </div>
+              <div class="flex gap-2">
+                <button id="set-pin-btn" class="px-3.5 py-2 rounded-xl bg-[#079B70]/10 text-[#079B70] text-xs font-semibold hover:bg-[#079B70]/20 transition">Enable PIN</button>
+                <button id="disable-pin-btn" class="hidden px-3.5 py-2 rounded-xl border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 text-xs font-semibold hover:bg-rose-50 dark:hover:bg-rose-900/20 transition">Disable</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Expense Category Management -->
+          <div class="bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-4 sm:p-5">
+            <h3 class="text-sm font-semibold mb-1">Expense Categories</h3>
+            <p class="text-xs text-[#64748B] dark:text-slate-400 mb-3">Deleting a category preserves the original name on historical transactions.</p>
+            <form id="add-category-form" class="flex gap-2 mb-3">
+              <input id="new-category-input" type="text" placeholder="New category name..." class="flex-1 bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#079B70]/30" />
+              <button type="submit" class="bg-[#079B70] hover:bg-[#057A58] text-white px-4 py-2 rounded-xl text-xs font-semibold transition">Add</button>
+            </form>
+            <div id="settings-categories-list" class="divide-y divide-slate-100 dark:divide-slate-700/60 max-h-64 overflow-y-auto"></div>
+          </div>
+
+          <!-- Data Management -->
+          <div class="bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-4 sm:p-5">
+            <h3 class="text-sm font-semibold mb-3">Data Management</h3>
+            <div class="flex flex-wrap gap-2.5 mb-4">
+              <button id="set-backup-btn" class="px-4 py-2 rounded-xl bg-[#079B70] hover:bg-[#057A58] text-white text-xs font-semibold transition">Backup All Data (JSON)</button>
+              <label class="cursor-pointer px-4 py-2 rounded-xl border border-[#079B70] text-[#079B70] text-xs font-semibold hover:bg-[#079B70]/10 transition">
+                Restore Data (JSON)
+                <input id="set-restore-input" type="file" accept="application/json" class="hidden" />
+              </label>
+              <button id="set-export-csv-btn" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition">Export Expenses (CSV)</button>
+              <button id="set-clear-all-btn" class="px-4 py-2 rounded-xl border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 text-xs font-semibold hover:bg-rose-50 dark:hover:bg-rose-900/20 transition">Clear All Data</button>
+            </div>
+          </div>
+
+          <!-- Storage & Cloud Sync Status -->
+          <div class="bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-4 sm:p-5">
+            <div class="flex items-center gap-2 mb-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#079B70]"></span>
+              <h3 class="text-sm font-semibold">Storage & Sync Status</h3>
+            </div>
+            <p class="text-xs text-[#64748B] dark:text-slate-400 leading-relaxed">
+              <strong>Local-only mode active.</strong> All tasks, expenses, categories, and settings are stored privately on this device using IndexedDB. No setup or API keys are required. Local storage does not automatically sync across multiple devices—use <strong>Backup All Data</strong> above to transfer or safeguard your records.
+            </p>
+            <div class="mt-3 pt-3 border-t border-slate-100 dark:border-slate-700/60 flex flex-wrap gap-x-6 gap-y-1 text-xs text-[#64748B] dark:text-slate-400">
+              <span>LedgerNote v2.0.0</span>
+              <span id="set-storage-summary">0 tasks · 0 expenses</span>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- ============================
+       MOBILE BOTTOM NAVIGATION
+       ============================ -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 bg-white/95 dark:bg-[#1E293B]/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-700/80 z-30 safe-bottom" id="mobile-nav">
+    <div class="grid grid-cols-4 h-16">
+      <button data-tab="tasks" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2m-6 9l2 2 4-4" />
+        </svg>
+        Tasks
+      </button>
+      <button data-tab="expenses" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+        </svg>
+        Expenses
+      </button>
+      <button data-tab="reports" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+        </svg>
+        Reports
+      </button>
+      <button data-tab="settings" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        Settings
+      </button>
+    </div>
+  </nav>
+
+  <!-- ============================
+       MODALS (Confirm, Edit Task, Lightbox, Set PIN)
+       ============================ -->
+
+  <!-- Generic Confirmation Modal -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-4">
+    <div class="bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 rounded-2xl max-w-sm w-full p-5 shadow-xl animate-fade-in">
+      <h3 id="confirm-title" class="text-base font-bold mb-1.5">Confirm Action</h3>
+      <p id="confirm-message" class="text-sm text-[#64748B] dark:text-slate-400 mb-5"></p>
+      <div class="flex justify-end gap-2">
+        <button id="confirm-cancel" class="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition">Cancel</button>
+        <button id="confirm-ok" class="px-4 py-2 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white transition">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Task Modal -->
+  <div id="edit-task-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-4">
+    <div class="bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 rounded-2xl max-w-md w-full p-5 shadow-xl animate-fade-in">
+      <h3 class="text-base font-bold mb-3">Edit Task</h3>
+      <form id="edit-task-form" class="space-y-3">
+        <input type="hidden" id="edit-task-id" />
+        <div>
+          <label class="block text-xs font-medium text-[#64748B] dark:text-slate-400 mb-1" for="edit-task-desc">Task description</label>
+          <input id="edit-task-desc" type="text" required class="w-full bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#079B70]/30" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-[#64748B] dark:text-slate-400 mb-1" for="edit-task-due">Due Date</label>
+            <input id="edit-task-due" type="date" class="w-full bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-[#64748B] dark:text-slate-400 mb-1" for="edit-task-priority">Priority</label>
+            <select id="edit-task-priority" class="w-full bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs">
+              <option value="">No priority</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="edit-task-cancel" class="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-[#079B70] hover:bg-[#057A58] text-white">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Receipt Lightbox Modal -->
+  <div id="lightbox-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/80 backdrop-blur-sm p-4">
+    <div class="relative max-w-2xl w-full flex flex-col items-center">
+      <button id="lightbox-close" class="self-end mb-2 bg-white/10 hover:bg-white/20 text-white rounded-full p-2 transition" aria-label="Close receipt preview">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+      <img id="lightbox-img" src="" alt="Receipt" class="max-h-[80vh] w-auto rounded-xl shadow-2xl border border-white/10" />
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none px-4 w-full max-w-sm"></div>
+
+  <!-- ============================
+       APPLICATION LOGIC
+       ============================ -->
+  <script>
+    (function () {
+      'use strict';
+
+      // ---------- Inline PWA Manifest ----------
+      try {
+        const manifest = {
+          name: 'LedgerNote',
+          short_name: 'LedgerNote',
+          start_url: '.',
+          display: 'standalone',
+          background_color: '#F8FAFC',
+          theme_color: '#079B70',
+          icons: [{
+            src: 'data:image/svg+xml;utf8,' + encodeURIComponent(
+              '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="28" fill="#079B70"/><path d="M40 66l16 16 32-36" fill="none" stroke="white" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+            ),
+            sizes: '128x128',
+            type: 'image/svg+xml'
+          }]
+        };
+        const manifestUrl = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifest));
+        document.getElementById('pwa-manifest').setAttribute('href', manifestUrl);
+      } catch (e) { /* Ignore manifest errors */ }
+
+      // ---------- Constants ----------
+      const DB_NAME = 'LedgerNoteDB';
+      const DB_VERSION = 1;
+      const DEFAULT_CATEGORIES = [
+        'Marketing & Advertising',
+        'Software & Subscriptions',
+        'Office Expenses',
+        'Travel & Transportation',
+        'Food & Refreshments',
+        'Equipment & Hardware',
+        'Internet & Phone',
+        'Salaries & Payments',
+        'Business Operations',
+        'Miscellaneous'
+      ];
+      const CURRENCIES = {
+        INR: { symbol: '₹', locale: 'en-IN' },
+        USD: { symbol: '$', locale: 'en-US' },
+        EUR: { symbol: '€', locale: 'de-DE' },
+        GBP: { symbol: '£', locale: 'en-GB' }
+      };
+
+      // ---------- State ----------
+      let db = null;
+      let state = {
+        activeTab: 'tasks',
+        tasks: [],
+        expenses: [],
+        categories: [],
+        settings: {
+          currency: 'INR',
+          theme: 'light',
+          pinHash: null
+        },
+        taskFilter: 'all',
+        taskSearch: '',
+        completedExpanded: false,
+        pendingReceiptDataUrl: null,
+        pinMode: 'unlock', // 'unlock' | 'setup'
+        pinBuffer: ''
+      };
+
+      // ---------- Utilities ----------
+      const uid = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9);
+      const todayISO = () => {
+        const d = new Date();
+        const off = d.getTimezoneOffset() * 60000;
+        return new Date(d.getTime() - off).toISOString().slice(0, 10);
+      };
+
+      function formatMoney(amount) {
+        const cur = CURRENCIES[state.settings.currency] || CURRENCIES.INR;
+        try {
+          return new Intl.NumberFormat(cur.locale, {
+            style: 'currency',
+            currency: state.settings.currency,
+            minimumFractionDigits: amount % 1 === 0 ? 0 : 2,
+            maximumFractionDigits: 2
+          }).format(Number(amount) || 0);
+        } catch {
+          return cur.symbol + (Number(amount) || 0).toFixed(2);
+        }
+      }
+
+      function formatDisplayDate(iso) {
+        if (!iso) return '';
+        const parts = iso.split('-');
+        if (parts.length !== 3) return iso;
+        const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function showToast(message, type = 'success') {
+        const container = document.getElementById('toast-container');
+        const el = document.createElement('div');
+        const bg = type === 'error'
+          ? 'bg-rose-600 text-white'
+          : 'bg-[#1E293B] dark:bg-white text-white dark:text-[#0F172A]';
+        el.className = `animate-toast pointer-events-auto px-4 py-2.5 rounded-xl text-xs font-medium shadow-lg ${bg}`;
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.2s ease';
+          setTimeout(() => el.remove(), 220);
+        }, 2600);
+      }
+
+      function showConfirm(title, message, confirmLabel = 'Confirm') {
+        return new Promise((resolve) => {
+          const modal = document.getElementById('confirm-modal');
+          document.getElementById('confirm-title').textContent = title;
+          document.getElementById('confirm-message').textContent = message;
+          const okBtn = document.getElementById('confirm-ok');
+          const cancelBtn = document.getElementById('confirm-cancel');
+          okBtn.textContent = confirmLabel;
+
+          modal.classList.remove('hidden');
+          modal.classList.add('flex');
+
+          const cleanup = (result) => {
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            okBtn.onclick = null;
+            cancelBtn.onclick = null;
+            resolve(result);
+          };
+
+          okBtn.onclick = () => cleanup(true);
+          cancelBtn.onclick = () => cleanup(false);
+        });
+      }
+
+      function simpleHash(pin) {
+        // Lightweight obfuscation for local device lock
+        let h = 5381;
+        for (let i = 0; i < pin.length; i++) {
+          h = ((h << 5) + h) + pin.charCodeAt(i);
+        }
+        return 'ln_' + (h >>> 0).toString(16);
+      }
+
+      // ---------- IndexedDB Layer ----------
+      function openDB() {
+        return new Promise((resolve, reject) => {
+          const req = indexedDB.open(DB_NAME, DB_VERSION);
+          req.onupgradeneeded = (e) => {
+            const database = e.target.result;
+            if (!database.objectStoreNames.contains('tasks')) {
+              database.createObjectStore('tasks', { keyPath: 'id' });
+            }
+            if (!database.objectStoreNames.contains('expenses')) {
+              database.createObjectStore('expenses', { keyPath: 'id' });
+            }
+            if (!database.objectStoreNames.contains('categories')) {
+              database.createObjectStore('categories', { keyPath: 'id' });
+            }
+            if (!database.objectStoreNames.contains('settings')) {
+              database.createObjectStore('settings', { keyPath: 'key' });
+            }
+          };
+          req.onsuccess = (e) => resolve(e.target.result);
+          req.onerror = (e) => reject(e.target.error);
+        });
+      }
+
+      function dbGetAll(storeName) {
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, 'readonly');
+          const req = tx.objectStore(storeName).getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function dbPut(storeName, value) {
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, 'readwrite');
+          const req = tx.objectStore(storeName).put(value);
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function dbDelete(storeName, key) {
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, 'readwrite');
+          const req = tx.objectStore(storeName).delete(key);
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function dbClear(storeName) {
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, 'readwrite');
+          const req = tx.objectStore(storeName).clear();
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      // ---------- Data Loading & Initialization ----------
+      async function loadAllData() {
+        db = await openDB();
+
+        // Load settings
+        const settingsRows = await dbGetAll('settings');
+        settingsRows.forEach((row) => {
+          if (row.key === 'currency') state.settings.currency = row.value;
+          if (row.key === 'theme') state.settings.theme = row.value;
+          if (row.key === 'pinHash') state.settings.pinHash = row.value;
+        });
+
+        // Load categories; initialize 10 defaults ONLY if empty
+        let cats = await dbGetAll('categories');
+        if (cats.length === 0) {
+          const now = new Date().toISOString();
+          for (const name of DEFAULT_CATEGORIES) {
+            const c = { id: uid(), name, created_at: now };
+            await dbPut('categories', c);
+            cats.push(c);
+          }
+        }
+        state.categories = cats.sort((a, b) => a.name.localeCompare(b.name));
+
+        // Load tasks & expenses (never add sample data!)
+        state.tasks = await dbGetAll('tasks');
+        state.expenses = await dbGetAll('expenses');
+
+        applyTheme();
+        applyCurrencySymbols();
+        setDefaultReportDates();
+        renderAll();
+
+        // Check PIN Lock
+        if (state.settings.pinHash) {
+          openPinOverlay('unlock');
+        }
+      }
+
+      function applyTheme() {
+        const html = document.documentElement;
+        if (state.settings.theme === 'dark') {
+          html.classList.add('dark');
+          document.getElementById('set-theme-label').textContent = 'Dark Mode';
+        } else {
+          html.classList.remove('dark');
+          document.getElementById('set-theme-label').textContent = 'Light Mode';
+        }
+      }
+
+      function applyCurrencySymbols() {
+        const cur = CURRENCIES[state.settings.currency] || CURRENCIES.INR;
+        document.querySelectorAll('.currency-symbol').forEach((el) => {
+          el.textContent = cur.symbol;
+        });
+        document.getElementById('set-currency').value = state.settings.currency;
+      }
+
+      function setDefaultReportDates() {
+        const now = new Date();
+        const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+        const off = now.getTimezoneOffset() * 60000;
+        document.getElementById('rep-from').value = new Date(firstDay.getTime() - off).toISOString().slice(0, 10);
+        document.getElementById('rep-to').value = todayISO();
+      }
+
+      // ---------- Navigation ----------
+      function switchTab(tab) {
+        state.activeTab = tab;
+        document.querySelectorAll('.tab-page').forEach((el) => el.classList.add('hidden'));
+        const activePage = document.getElementById(`page-${tab}`);
+        if (activePage) activePage.classList.remove('hidden');
+
+        // Desktop nav styling
+        document.querySelectorAll('#desktop-nav .nav-btn').forEach((btn) => {
+          const isActive = btn.dataset.tab === tab;
+          btn.className = isActive
+            ? 'nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-[#079B70]/10 text-[#079B70] transition'
+            : 'nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-[#64748B] dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition';
+        });
+
+        // Mobile nav styling
+        document.querySelectorAll('#mobile-nav .mobile-nav-btn').forEach((btn) => {
+          const isActive = btn.dataset.tab === tab;
+          btn.className = isActive
+            ? 'mobile-nav-btn flex flex-col items-center justify-center gap-1 text-[11px] font-semibold text-[#079B70] transition'
+            : 'mobile-nav-btn flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-[#64748B] dark:text-slate-400 transition';
+        });
+
+        if (tab === 'reports') renderReports();
+        if (tab === 'settings') renderSettings();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      // ---------- Calculations ----------
+      function getExpenseTotals() {
+        const today = todayISO();
+        const now = new Date();
+        const monthPrefix = today.slice(0, 7);
+
+        // Start of week (Sunday)
+        const startOfWeek = new Date(now);
+        startOfWeek.setDate(now.getDate() - now.getDay());
+        startOfWeek.setHours(0, 0, 0, 0);
+        const weekISO = new Date(startOfWeek.getTime() - startOfWeek.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+        let tToday = 0, tWeek = 0, tMonth = 0, tOverall = 0;
+        for (const e of state.expenses) {
+          const amt = Number(e.amount) || 0;
+          tOverall += amt;
+          if (e.expense_date === today) tToday += amt;
+          if (e.expense_date >= weekISO && e.expense_date <= today) tWeek += amt;
+          if ((e.expense_date || '').startsWith(monthPrefix)) tMonth += amt;
+        }
+        return { tToday, tWeek, tMonth, tOverall, count: state.expenses.length };
+      }
+
+      // ---------- Render: All ----------
+      function renderAll() {
+        renderTasks();
+        renderExpenses();
+        renderReports();
+        renderSettings();
+      }
+
+      // ---------- Render: Tasks ----------
+      function renderTasks() {
+        const hour = new Date().getHours();
+        const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+        document.getElementById('tasks-greeting').textContent = greeting;
+        document.getElementById('tasks-date').textContent = new Date().toLocaleDateString('en-IN', {
+          weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+        });
+
+        const pendingCount = state.tasks.filter((t) => !t.completed).length;
+        const completedCount = state.tasks.filter((t) => t.completed).length;
+        const totals = getExpenseTotals();
+
+        document.getElementById('stat-tasks-pending').textContent = pendingCount;
+        document.getElementById('stat-tasks-completed').textContent = completedCount;
+        document.getElementById('stat-tasks-today-exp').textContent = formatMoney(totals.tToday);
+        document.getElementById('stat-tasks-month-exp').textContent = formatMoney(totals.tMonth);
+
+        // Filter pills UI
+        document.querySelectorAll('.task-filter-btn').forEach((btn) => {
+          const active = btn.dataset.filter === state.taskFilter;
+          btn.className = active
+            ? 'task-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-[#0F172A] text-[#079B70] shadow-sm transition'
+            : 'task-filter-btn px-3 py-1.5 rounded-lg text-xs font-medium text-[#64748B] dark:text-slate-400 transition';
+        });
+
+        const q = state.taskSearch.trim().toLowerCase();
+        let filtered = state.tasks.filter((t) => {
+          if (q && !t.description.toLowerCase().includes(q)) return false;
+          return true;
+        });
+
+        // Sort newest first
+        filtered.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+
+        const activeTasks = filtered.filter((t) => !t.completed);
+        const doneTasks = filtered.filter((t) => t.completed);
+
+        const activeContainer = document.getElementById('tasks-active-list');
+        const completedSection = document.getElementById('tasks-completed-section');
+        const completedList = document.getElementById('tasks-completed-list');
+        const emptyState = document.getElementById('tasks-empty-state');
+
+        activeContainer.innerHTML = '';
+        completedList.innerHTML = '';
+
+        const showActive = state.taskFilter === 'all' || state.taskFilter === 'pending';
+        const showCompleted = state.taskFilter === 'all' || state.taskFilter === 'completed';
+
+        if (showActive) {
+          activeTasks.forEach((task) => activeContainer.appendChild(createTaskCard(task)));
+        }
+
+        if (showCompleted && doneTasks.length > 0) {
+          completedSection.classList.remove('hidden');
+          document.getElementById('completed-section-count').textContent = doneTasks.length;
+          const isOpen = state.taskFilter === 'completed' || state.completedExpanded;
+          completedList.classList.toggle('hidden', !isOpen);
+          document.getElementById('completed-chevron').style.transform = isOpen ? 'rotate(0deg)' : 'rotate(-90deg)';
+          doneTasks.forEach((task) => completedList.appendChild(createTaskCard(task)));
+        } else {
+          completedSection.classList.add('hidden');
+        }
+
+        const visibleCount = (showActive ? activeTasks.length : 0) + (showCompleted ? doneTasks.length : 0);
+        emptyState.classList.toggle('hidden', visibleCount > 0);
+      }
+
+      function createTaskCard(task) {
+        const card = document.createElement('div');
+        card.className = `bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-3.5 flex items-start gap-3 transition hover:border-slate-300 dark:hover:border-slate-600 ${task.completed ? 'opacity-75' : ''}`;
+
+        const priorityMap = {
+          high: '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400">High</span>',
+          medium: '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400">Medium</span>',
+          low: '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300">Low</span>'
+        };
+
+        const badges = [];
+        if (task.priority && priorityMap[task.priority]) badges.push(priorityMap[task.priority]);
+        if (task.due_date) {
+          const isOverdue = !task.completed && task.due_date < todayISO();
+          badges.push(`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium ${isOverdue ? 'bg-rose-50 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400' : 'bg-[#F8FAFC] dark:bg-[#0F172A] text-[#64748B] dark:text-slate-400'}">${formatDisplayDate(task.due_date)}</span>`);
+        }
+
+        card.innerHTML = `
+          <input type="checkbox" class="task-checkbox mt-0.5" ${task.completed ? 'checked' : ''} aria-label="Mark task complete" />
+          <div class="flex-1 min-w-0">
+            <p class="text-sm font-medium break-words ${task.completed ? 'line-through text-[#64748B] dark:text-slate-400' : ''}">${escapeHtml(task.description)}</p>
+            ${badges.length ? `<div class="flex flex-wrap gap-1.5 mt-1.5">${badges.join('')}</div>` : ''}
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button class="edit-btn p-1.5 rounded-lg text-[#64748B] hover:text-[#079B70] hover:bg-slate-100 dark:hover:bg-slate-800 transition" aria-label="Edit task">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+              </svg>
+            </button>
+            <button class="del-btn p-1.5 rounded-lg text-[#64748B] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition" aria-label="Delete task">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+            </button>
+          </div>
+        `;
+
+        card.querySelector('.task-checkbox').addEventListener('change', async (e) => {
+          task.completed = e.target.checked;
+          task.updated_at = new Date().toISOString();
+          await dbPut('tasks', task);
+          renderTasks();
+        });
+
+        card.querySelector('.edit-btn').addEventListener('click', () => {
+          document.getElementById('edit-task-id').value = task.id;
+          document.getElementById('edit-task-desc').value = task.description;
+          document.getElementById('edit-task-due').value = task.due_date || '';
+          document.getElementById('edit-task-priority').value = task.priority || '';
+          const modal = document.getElementById('edit-task-modal');
+          modal.classList.remove('hidden');
+          modal.classList.add('flex');
+        });
+
+        card.querySelector('.del-btn').addEventListener('click', async () => {
+          const ok = await showConfirm('Delete Task', `Are you sure you want to delete "${task.description}"?`, 'Delete');
+          if (!ok) return;
+          await dbDelete('tasks', task.id);
+          state.tasks = state.tasks.filter((t) => t.id !== task.id);
+          renderTasks();
+          renderSettings();
+          showToast('Task deleted');
+        });
+
+        return card;
+      }
+
+      // ---------- Render: Expenses ----------
+      function populateCategorySelects() {
+        const expSelect = document.getElementById('exp-category');
+        const filterSelect = document.getElementById('exp-filter-category');
+        const prevExpVal = expSelect.value;
+        const prevFilterVal = filterSelect.value;
+
+        expSelect.innerHTML = state.categories
+          .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
+          .join('');
+        filterSelect.innerHTML = '<option value="all">All categories</option>' +
+          state.categories
+            .map((c) => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`)
+            .join('');
+
+        if (prevExpVal) expSelect.value = prevExpVal;
+        if (prevFilterVal) filterSelect.value = prevFilterVal;
+      }
+
+      function renderExpenses() {
+        populateCategorySelects();
+        const totals = getExpenseTotals();
+        document.getElementById('exp-stat-today').textContent = formatMoney(totals.tToday);
+        document.getElementById('exp-stat-week').textContent = formatMoney(totals.tWeek);
+        document.getElementById('exp-stat-month').textContent = formatMoney(totals.tMonth);
+        document.getElementById('exp-stat-overall').textContent = formatMoney(totals.tOverall);
+        document.getElementById('exp-stat-count').textContent = totals.count;
+
+        const q = document.getElementById('exp-search').value.trim().toLowerCase();
+        const catFilter = document.getElementById('exp-filter-category').value;
+        const from = document.getElementById('exp-filter-from').value;
+        const to = document.getElementById('exp-filter-to').value;
+        const sort = document.getElementById('exp-sort').value;
+
+        let list = state.expenses.filter((e) => {
+          if (q && !(e.description || '').toLowerCase().includes(q) && !(e.category_name_snapshot || '').toLowerCase().includes(q)) return false;
+          if (catFilter !== 'all' && e.category_name_snapshot !== catFilter) return false;
+          if (from && e.expense_date < from) return false;
+          if (to && e.expense_date > to) return false;
+          return true;
+        });
+
+        list.sort((a, b) => {
+          const cmp = (a.expense_date || '').localeCompare(b.expense_date || '');
+          if (cmp !== 0) return sort === 'newest' ? -cmp : cmp;
+          return sort === 'newest'
+            ? (b.created_at || '').localeCompare(a.created_at || '')
+            : (a.created_at || '').localeCompare(b.created_at || '');
+        });
+
+        const container = document.getElementById('expenses-list');
+        const empty = document.getElementById('expenses-empty-state');
+        container.innerHTML = '';
+
+        if (list.length === 0) {
+          empty.classList.remove('hidden');
+          return;
+        }
+        empty.classList.add('hidden');
+
+        list.forEach((exp) => {
+          const card = document.createElement('div');
+          card.className = 'bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3 hover:border-slate-300 dark:hover:border-slate-600 transition';
+
+          card.innerHTML = `
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2">
+                <p class="text-sm font-semibold truncate">${escapeHtml(exp.description)}</p>
+                ${exp.receipt_data ? `<button class="receipt-btn text-[#079B70] hover:opacity-80 shrink-0" title="View Receipt" aria-label="View receipt">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                  </svg>
+                </button>` : ''}
+              </div>
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-xs text-[#64748B] dark:text-slate-400">
+                <span class="px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200/70 dark:border-slate-700 text-[11px] font-medium">${escapeHtml(exp.category_name_snapshot || 'Uncategorized')}</span>
+                <span>${formatDisplayDate(exp.expense_date)}</span>
+                <span>·</span>
+                <span>${escapeHtml(exp.payment_method || 'Other')}</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+              <span class="text-sm sm:text-base font-bold text-[#1E293B] dark:text-white">${formatMoney(exp.amount)}</span>
+              <div class="flex items-center gap-0.5">
+                <button class="edit-exp-btn p-1.5 rounded-lg text-[#64748B] hover:text-[#079B70] hover:bg-slate-100 dark:hover:bg-slate-800 transition" aria-label="Edit expense">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                  </svg>
+                </button>
+                <button class="del-exp-btn p-1.5 rounded-lg text-[#64748B] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition" aria-label="Delete expense">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          `;
+
+          if (exp.receipt_data) {
+            card.querySelector('.receipt-btn').addEventListener('click', () => {
+              document.getElementById('lightbox-img').src = exp.receipt_data;
+              const lb = document.getElementById('lightbox-modal');
+              lb.classList.remove('hidden');
+              lb.classList.add('flex');
+            });
+          }
+
+          card.querySelector('.edit-exp-btn').addEventListener('click', () => openExpenseForm(exp));
+          card.querySelector('.del-exp-btn').addEventListener('click', async () => {
+            const ok = await showConfirm('Delete Expense', `Delete "${exp.description}" (${formatMoney(exp.amount)})?`, 'Delete');
+            if (!ok) return;
+            await dbDelete('expenses', exp.id);
+            state.expenses = state.expenses.filter((x) => x.id !== exp.id);
+            renderAll();
+            showToast('Expense deleted');
+          });
+
+          container.appendChild(card);
+        });
+      }
+
+      function openExpenseForm(expense = null) {
+        const card = document.getElementById('expense-form-card');
+        card.classList.remove('hidden');
+        populateCategorySelects();
+
+        if (expense) {
+          document.getElementById('expense-form-title').textContent = 'Edit Expense';
+          document.getElementById('exp-edit-id').value = expense.id;
+          document.getElementById('exp-amount').value = expense.amount;
+          document.getElementById('exp-description').value = expense.description;
+          document.getElementById('exp-date').value = expense.expense_date;
+          document.getElementById('exp-payment').value = expense.payment_method || 'UPI';
+          document.getElementById('exp-category').value = expense.category_id || '';
+          state.pendingReceiptDataUrl = expense.receipt_data || null;
+        } else {
+          document.getElementById('expense-form-title').textContent = 'Add New Expense';
+          document.getElementById('expense-form').reset();
+          document.getElementById('exp-edit-id').value = '';
+          document.getElementById('exp-date').value = todayISO();
+          state.pendingReceiptDataUrl = null;
+        }
+        updateReceiptPreviewUI();
+        card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+
+      function updateReceiptPreviewUI() {
+        const wrap = document.getElementById('exp-receipt-preview-wrap');
+        const img = document.getElementById('exp-receipt-preview');
+        if (state.pendingReceiptDataUrl) {
+          img.src = state.pendingReceiptDataUrl;
+          wrap.classList.remove('hidden');
+          wrap.classList.add('flex');
+        } else {
+          img.src = '';
+          wrap.classList.add('hidden');
+          wrap.classList.remove('flex');
+        }
+      }
+
+      // ---------- Render: Reports ----------
+      function renderReports() {
+        const from = document.getElementById('rep-from').value;
+        const to = document.getElementById('rep-to').value;
+
+        const rangeExpenses = state.expenses.filter((e) => {
+          if (from && e.expense_date < from) return false;
+          if (to && e.expense_date > to) return false;
+          return true;
+        });
+
+        const rangeTotal = rangeExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+        document.getElementById('rep-range-total').textContent = formatMoney(rangeTotal);
+        document.getElementById('rep-range-count').textContent = rangeExpenses.length;
+
+        // Current month summary
+        const monthPrefix = todayISO().slice(0, 7);
+        const monthExps = state.expenses.filter((e) => (e.expense_date || '').startsWith(monthPrefix));
+        const monthTotal = monthExps.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+        document.getElementById('rep-month-label').textContent = new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+        document.getElementById('rep-month-total').textContent = formatMoney(monthTotal);
+        document.getElementById('rep-month-count').textContent = monthExps.length;
+        document.getElementById('rep-month-avg').textContent = monthExps.length ? formatMoney(monthTotal / monthExps.length) : formatMoney(0);
+
+        // Category breakdown
+        const catMap = {};
+        rangeExpenses.forEach((e) => {
+          const name = e.category_name_snapshot || 'Uncategorized';
+          catMap[name] = (catMap[name] || 0) + (Number(e.amount) || 0);
+        });
+        const sortedCats = Object.entries(catMap).sort((a, b) => b[1] - a[1]);
+        const breakdownEl = document.getElementById('rep-category-breakdown');
+        if (sortedCats.length === 0) {
+          breakdownEl.innerHTML = '<p class="text-xs text-[#64748B] dark:text-slate-400">No expenses in the selected date range.</p>';
+        } else {
+          breakdownEl.innerHTML = sortedCats.map(([name, val]) => {
+            const pct = rangeTotal > 0 ? Math.round((val / rangeTotal) * 100) : 0;
+            return `
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="font-medium truncate pr-2">${escapeHtml(name)}</span>
+                  <span class="shrink-0 text-[#64748B] dark:text-slate-400"><strong class="text-[#1E293B] dark:text-white">${formatMoney(val)}</strong> (${pct}%)</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-700 overflow-hidden">
+                  <div class="h-full rounded-full bg-[#079B70]" style="width:${pct}%"></div>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+
+        // Daily Spending Chart (Last 14 Days)
+        const dailyData = [];
+        for (let i = 13; i >= 0; i--) {
+          const d = new Date();
+          d.setDate(d.getDate() - i);
+          const iso = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+          const sum = state.expenses.filter((e) => e.expense_date === iso).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+          dailyData.push({ label: d.getDate().toString(), value: sum });
+        }
+        renderBarChart('rep-daily-chart', dailyData);
+
+        // Monthly Spending Chart (Last 6 Months)
+        const monthlyData = [];
+        for (let i = 5; i >= 0; i--) {
+          const d = new Date();
+          d.setDate(1);
+          d.setMonth(d.getMonth() - i);
+          const prefix = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+          const sum = state.expenses.filter((e) => (e.expense_date || '').startsWith(prefix)).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+          monthlyData.push({ label: d.toLocaleDateString('en-IN', { month: 'short' }), value: sum });
+        }
+        renderBarChart('rep-monthly-chart', monthlyData);
+      }
+
+      function renderBarChart(containerId, items) {
+        const el = document.getElementById(containerId);
+        const maxVal = Math.max(...items.map((x) => x.value), 0);
+        if (maxVal === 0) {
+          el.innerHTML = '<p class="text-xs text-[#64748B] dark:text-slate-400 self-center">No spending data to display yet.</p>';
+          return;
+        }
+        el.innerHTML = `
+          <div class="w-full h-full flex items-end justify-between gap-1.5 sm:gap-2 pt-6">
+            ${items.map((it) => {
+              const h = Math.max(2, Math.round((it.value / maxVal) * 100));
+              return `
+                <div class="flex-1 flex flex-col items-center justify-end h-full group">
+                  <div class="relative w-full flex-1 flex items-end justify-center">
+                    <div
+                      title="${formatMoney(it.value)}"
+                      class="w-full max-w-[32px] rounded-t-md bg-[#079B70]/85 hover:bg-[#079B70] transition-all"
+                      style="height: ${it.value > 0 ? h : 2}%; opacity: ${it.value > 0 ? 1 : 0.2};"
+                    ></div>
+                  </div>
+                  <span class="text-[10px] text-[#64748B] dark:text-slate-400 mt-1.5 truncate">${escapeHtml(it.label)}</span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+
+      // ---------- Render: Settings ----------
+      function renderSettings() {
+        document.getElementById('set-storage-summary').textContent =
+          `${state.tasks.length} task${state.tasks.length === 1 ? '' : 's'} · ${state.expenses.length} expense${state.expenses.length === 1 ? '' : 's'}`;
+
+        // PIN status
+        const hasPin = Boolean(state.settings.pinHash);
+        document.getElementById('set-pin-status').textContent = hasPin ? 'Enabled (locks on reload)' : 'Disabled';
+        document.getElementById('set-pin-btn').textContent = hasPin ? 'Change PIN' : 'Enable PIN';
+        document.getElementById('disable-pin-btn').classList.toggle('hidden', !hasPin);
+
+        // Categories list
+        const listEl = document.getElementById('settings-categories-list');
+        listEl.innerHTML = '';
+        state.categories.forEach((cat) => {
+          const row = document.createElement('div');
+          row.className = 'py-2.5 flex items-center justify-between gap-2';
+          row.innerHTML = `
+            <span class="text-sm truncate">${escapeHtml(cat.name)}</span>
+            <button class="del-cat-btn text-xs text-rose-500 hover:underline shrink-0">Delete</button>
+          `;
+          row.querySelector('.del-cat-btn').addEventListener('click', async () => {
+            const ok = await showConfirm('Delete Category', `Remove "${cat.name}"? Existing transactions will keep this category name.`, 'Delete');
+            if (!ok) return;
+            await dbDelete('categories', cat.id);
+            state.categories = state.categories.filter((c) => c.id !== cat.id);
+            renderSettings();
+            populateCategorySelects();
+            showToast('Category deleted');
+          });
+          listEl.appendChild(row);
+        });
+      }
+
+      // ---------- Exports & Backup / Restore ----------
+      function downloadFile(content, filename, mimeType) {
+        const blob = new Blob([content], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function exportCSV(asExcel = false) {
+        const headers = ['Date', 'Description', 'Category', 'Amount', 'Payment Method'];
+        const rows = state.expenses.map((e) => [
+          e.expense_date,
+          `"${String(e.description || '').replace(/"/g, '""')}"`,
+          `"${String(e.category_name_snapshot || '').replace(/"/g, '""')}"`,
+          e.amount,
+          `"${String(e.payment_method || '').replace(/"/g, '""')}"`
+        ].join(','));
+        const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+        const ext = asExcel ? 'xls' : 'csv';
+        const mime = asExcel ? 'application/vnd.ms-excel;charset=utf-8;' : 'text/csv;charset=utf-8;';
+        downloadFile(csv, `ledgernote-expenses-${todayISO()}.${ext}`, mime);
+        showToast(`Exported ${ext.toUpperCase()} file`);
+      }
+
+      function backupJSON() {
+        const payload = {
+          app: 'LedgerNote',
+          version: '2.0.0',
+          exported_at: new Date().toISOString(),
+          tasks: state.tasks,
+          expenses: state.expenses,
+          categories: state.categories,
+          settings: state.settings
+        };
+        downloadFile(JSON.stringify(payload, null, 2), `ledgernote-backup-${todayISO()}.json`, 'application/json');
+        showToast('Backup downloaded');
+      }
+
+      async function restoreJSON(file) {
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const data = JSON.parse(text);
+          if (!data || !Array.isArray(data.tasks) || !Array.isArray(data.expenses)) {
+            throw new Error('Invalid backup format');
+          }
+          const ok = await showConfirm('Restore Backup', 'This will replace your current local data with the backup file. Continue?', 'Restore');
+          if (!ok) return;
+
+          await dbClear('tasks');
+          await dbClear('expenses');
+          await dbClear('categories');
+          for (const t of data.tasks) await dbPut('tasks', t);
+          for (const e of data.expenses) await dbPut('expenses', e);
+          if (Array.isArray(data.categories)) {
+            for (const c of data.categories) await dbPut('categories', c);
+          }
+          if (data.settings) {
+            if (data.settings.currency) await dbPut('settings', { key: 'currency', value: data.settings.currency });
+            if (data.settings.theme) await dbPut('settings', { key: 'theme', value: data.settings.theme });
+          }
+
+          await loadAllData();
+          showToast('Backup restored successfully');
+        } catch (err) {
+          showToast('Could not restore backup file', 'error');
+        }
+      }
+
+      // ---------- PIN Lock Overlay ----------
+      function openPinOverlay(mode) {
+        state.pinMode = mode;
+        state.pinBuffer = '';
+        document.getElementById('pin-error').textContent = '';
+        document.getElementById('pin-lock-subtitle').textContent =
+          mode === 'setup' ? 'Enter a new 4-digit PIN' : 'Enter your 4-digit PIN to continue';
+        updatePinDots();
+        const ov = document.getElementById('pin-lock-overlay');
+        ov.classList.remove('hidden');
+        ov.classList.add('flex');
+      }
+
+      function closePinOverlay() {
+        const ov = document.getElementById('pin-lock-overlay');
+        ov.classList.add('hidden');
+        ov.classList.remove('flex');
+      }
+
+      function updatePinDots() {
+        const dots = document.querySelectorAll('#pin-dots div');
+        dots.forEach((dot, idx) => {
+          if (idx < state.pinBuffer.length) {
+            dot.classList.add('bg-[#079B70]');
+          } else {
+            dot.classList.remove('bg-[#079B70]');
+          }
+        });
+      }
+
+      async function handlePinKey(key) {
+        if (key === 'clear') {
+          state.pinBuffer = '';
+        } else if (key === 'back') {
+          state.pinBuffer = state.pinBuffer.slice(0, -1);
+        } else if (state.pinBuffer.length < 4) {
+          state.pinBuffer += key;
+        }
+        updatePinDots();
+
+        if (state.pinBuffer.length === 4) {
+          const hash = simpleHash(state.pinBuffer);
+          if (state.pinMode === 'setup') {
+            state.settings.pinHash = hash;
+            await dbPut('settings', { key: 'pinHash', value: hash });
+            closePinOverlay();
+            renderSettings();
+            showToast('PIN App Lock enabled');
+          } else {
+            if (hash === state.settings.pinHash) {
+              closePinOverlay();
+            } else {
+              document.getElementById('pin-error').textContent = 'Incorrect PIN. Try again.';
+              state.pinBuffer = '';
+              setTimeout(updatePinDots, 180);
+            }
+          }
+        }
+      }
+
+      // ---------- Event Listeners ----------
+      function bindEvents() {
+        // Navigation
+        document.querySelectorAll('[data-tab]').forEach((btn) => {
+          btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+        });
+        document.querySelectorAll('[data-goto]').forEach((btn) => {
+          btn.addEventListener('click', () => switchTab(btn.dataset.goto));
+        });
+
+        // Add task
+        document.getElementById('task-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const input = document.getElementById('task-input');
+          const desc = input.value.trim();
+          if (!desc) return;
+          const now = new Date().toISOString();
+          const task = {
+            id: uid(),
+            description: desc,
+            due_date: document.getElementById('task-due-input').value || '',
+            priority: document.getElementById('task-priority-input').value || '',
+            completed: false,
+            created_at: now,
+            updated_at: now
+          };
+          await dbPut('tasks', task);
+          state.tasks.unshift(task);
+          input.value = '';
+          document.getElementById('task-due-input').value = '';
+          document.getElementById('task-priority-input').value = '';
+          renderTasks();
+          renderSettings();
+          showToast('Task added');
+        });
+
+        // Task search & filters
+        document.getElementById('task-search').addEventListener('input', (e) => {
+          state.taskSearch = e.target.value;
+          renderTasks();
+        });
+        document.querySelectorAll('.task-filter-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.taskFilter = btn.dataset.filter;
+            renderTasks();
+          });
+        });
+        document.getElementById('toggle-completed-btn').addEventListener('click', () => {
+          state.completedExpanded = !state.completedExpanded;
+          renderTasks();
+        });
+        document.getElementById('clear-completed-btn').addEventListener('click', async () => {
+          const ok = await showConfirm('Clear Completed', 'Delete all completed tasks permanently?', 'Clear All');
+          if (!ok) return;
+          const done = state.tasks.filter((t) => t.completed);
+          for (const t of done) await dbDelete('tasks', t.id);
+          state.tasks = state.tasks.filter((t) => !t.completed);
+          renderTasks();
+          renderSettings();
+          showToast('Completed tasks cleared');
+        });
+
+        // Edit task modal
+        document.getElementById('edit-task-cancel').addEventListener('click', () => {
+          document.getElementById('edit-task-modal').classList.add('hidden');
+          document.getElementById('edit-task-modal').classList.remove('flex');
+        });
+        document.getElementById('edit-task-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const id = document.getElementById('edit-task-id').value;
+          const task = state.tasks.find((t) => t.id === id);
+          if (!task) return;
+          task.description = document.getElementById('edit-task-desc').value.trim();
+          task.due_date = document.getElementById('edit-task-due').value || '';
+          task.priority = document.getElementById('edit-task-priority').value || '';
+          task.updated_at = new Date().toISOString();
+          await dbPut('tasks', task);
+          document.getElementById('edit-task-modal').classList.add('hidden');
+          document.getElementById('edit-task-modal').classList.remove('flex');
+          renderTasks();
+          showToast('Task updated');
+        });
+
+        // Expense form toggle
+        document.getElementById('toggle-expense-form-btn').addEventListener('click', () => openExpenseForm(null));
+        const closeExpForm = () => document.getElementById('expense-form-card').classList.add('hidden');
+        document.getElementById('close-expense-form-btn').addEventListener('click', closeExpForm);
+        document.getElementById('cancel-expense-btn').addEventListener('click', closeExpForm);
+
+        // Receipt attachment
+        document.getElementById('exp-receipt-input').addEventListener('change', (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            state.pendingReceiptDataUrl = reader.result;
+            updateReceiptPreviewUI();
+          };
+          reader.readAsDataURL(file);
+        });
+        document.getElementById('exp-receipt-remove').addEventListener('click', () => {
+          state.pendingReceiptDataUrl = null;
+          document.getElementById('exp-receipt-input').value = '';
+          updateReceiptPreviewUI();
+        });
+
+        // Save expense
+        document.getElementById('expense-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const editId = document.getElementById('exp-edit-id').value;
+          const catId = document.getElementById('exp-category').value;
+          const catObj = state.categories.find((c) => c.id === catId);
+          const now = new Date().toISOString();
+
+          const expenseObj = {
+            id: editId || uid(),
+            amount: parseFloat(document.getElementById('exp-amount').value) || 0,
+            category_id: catId,
+            category_name_snapshot: catObj ? catObj.name : 'Miscellaneous',
+            description: document.getElementById('exp-description').value.trim(),
+            expense_date: document.getElementById('exp-date').value || todayISO(),
+            payment_method: document.getElementById('exp-payment').value || 'UPI',
+            receipt_data: state.pendingReceiptDataUrl || null,
+            created_at: editId ? (state.expenses.find((x) => x.id === editId)?.created_at || now) : now,
+            updated_at: now
+          };
+
+          await dbPut('expenses', expenseObj);
+          if (editId) {
+            state.expenses = state.expenses.map((x) => x.id === editId ? expenseObj : x);
+            showToast('Expense updated');
+          } else {
+            state.expenses.unshift(expenseObj);
+            showToast('Expense saved');
+          }
+
+          closeExpForm();
+          renderAll();
+        });
+
+        // Expense filters
+        ['exp-search', 'exp-filter-category', 'exp-sort', 'exp-filter-from', 'exp-filter-to'].forEach((id) => {
+          document.getElementById(id).addEventListener('input', renderExpenses);
+          document.getElementById(id).addEventListener('change', renderExpenses);
+        });
+        document.getElementById('exp-clear-filters').addEventListener('click', () => {
+          document.getElementById('exp-search').value = '';
+          document.getElementById('exp-filter-category').value = 'all';
+          document.getElementById('exp-sort').value = 'newest';
+          document.getElementById('exp-filter-from').value = '';
+          document.getElementById('exp-filter-to').value = '';
+          renderExpenses();
+        });
+
+        // Reports filters & exports
+        ['rep-from', 'rep-to'].forEach((id) => {
+          document.getElementById(id).addEventListener('change', renderReports);
+        });
+        document.getElementById('rep-reset-range').addEventListener('click', () => {
+          setDefaultReportDates();
+          renderReports();
+        });
+        document.getElementById('export-csv-btn').addEventListener('click', () => exportCSV(false));
+        document.getElementById('export-excel-btn').addEventListener('click', () => exportCSV(true));
+        document.getElementById('rep-backup-json-btn').addEventListener('click', backupJSON);
+        document.getElementById('rep-restore-json-input').addEventListener('change', (e) => {
+          restoreJSON(e.target.files[0]);
+          e.target.value = '';
+        });
+
+        // Settings
+        document.getElementById('set-currency').addEventListener('change', async (e) => {
+          state.settings.currency = e.target.value;
+          await dbPut('settings', { key: 'currency', value: e.target.value });
+          applyCurrencySymbols();
+          renderAll();
+          showToast('Currency updated');
+        });
+        document.getElementById('set-theme-toggle').addEventListener('click', async () => {
+          state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
+          await dbPut('settings', { key: 'theme', value: state.settings.theme });
+          applyTheme();
+        });
+        document.getElementById('set-pin-btn').addEventListener('click', () => openPinOverlay('setup'));
+        document.getElementById('disable-pin-btn').addEventListener('click', async () => {
+          state.settings.pinHash = null;
+          await dbDelete('settings', 'pinHash');
+          renderSettings();
+          showToast('PIN App Lock disabled');
+        });
+        document.querySelectorAll('.pin-key').forEach((btn) => {
+          btn.addEventListener('click', () => handlePinKey(btn.dataset.pinKey));
+        });
+        document.getElementById('add-category-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const input = document.getElementById('new-category-input');
+          const name = input.value.trim();
+          if (!name) return;
+          const cat = { id: uid(), name, created_at: new Date().toISOString() };
+          await dbPut('categories', cat);
+          state.categories.push(cat);
+          state.categories.sort((a, b) => a.name.localeCompare(b.name));
+          input.value = '';
+          renderSettings();
+          populateCategorySelects();
+          showToast('Category added');
+        });
+        document.getElementById('set-backup-btn').addEventListener('click', backupJSON);
+        document.getElementById('set-restore-input').addEventListener('change', (e) => {
+          restoreJSON(e.target.files[0]);
+          e.target.value = '';
+        });
+        document.getElementById('set-export-csv-btn').addEventListener('click', () => exportCSV(false));
+        document.getElementById('set-clear-all-btn').addEventListener('click', async () => {
+          const ok1 = await showConfirm('Clear All Data', 'This will permanently delete all tasks, expenses, and custom settings from this device.', 'Continue');
+          if (!ok1) return;
+          const ok2 = await showConfirm('Final Confirmation', 'Are you absolutely sure? This action cannot be undone.', 'Delete Everything');
+          if (!ok2) return;
+          await dbClear('tasks');
+          await dbClear('expenses');
+          await dbClear('categories');
+          await dbClear('settings');
+          state.tasks = [];
+          state.expenses = [];
+          state.categories = [];
+          state.settings = { currency: 'INR', theme: 'light', pinHash: null };
+          await loadAllData();
+          showToast('All data cleared');
+        });
+
+        // Lightbox close
+        document.getElementById('lightbox-close').addEventListener('click', () => {
+          document.getElementById('lightbox-modal').classList.add('hidden');
+          document.getElementById('lightbox-modal').classList.remove('flex');
+        });
+      }
+
+      // ---------- Boot ----------
+      window.addEventListener('DOMContentLoaded', () => {
+        bindEvents();
+        switchTab('tasks');
+        loadAllData().catch((err) => {
+          console.error(err);
+          showToast('Error initializing local database', 'error');
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
